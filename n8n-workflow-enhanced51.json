@@ -1,0 +1,472 @@
+{
+  "name": "Smart Coffee Brewing System - Enhanced",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mock Google Fit Sleep Data\nreturn [{\n  json: {\n    sleepDuration: 450  // 7.5 hours in minutes\n  }\n}];"
+      },
+      "id": "mock-sleep-data",
+      "name": "Mock Sleep Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mock Google Fit Heart Rate Data\nreturn [{\n  json: {\n    restingHeartRate: 72  // BPM\n  }\n}];"
+      },
+      "id": "mock-heart-rate",
+      "name": "Mock Heart Rate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 400]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "mergeByPosition"
+      },
+      "id": "merge-health",
+      "name": "Merge Health Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ✅ VALIDATION: Health Data Quality Check\nconst sleepDuration = $input.first().json.sleepDuration;\nconst heartRate = $input.first().json.restingHeartRate;\n\nconst errors = [];\nconst warnings = [];\n\n// Validate sleep duration\nif (sleepDuration === undefined || sleepDuration === null) {\n  errors.push('Sleep duration is missing');\n} else if (typeof sleepDuration !== 'number') {\n  errors.push('Sleep duration must be a number');\n} else if (sleepDuration < 0) {\n  errors.push('Sleep duration cannot be negative');\n} else if (sleepDuration > 960) {\n  warnings.push('Sleep duration exceeds 16 hours - unusually high');\n} else if (sleepDuration < 240) {\n  warnings.push('Sleep duration below 4 hours - critically low');\n}\n\n// Validate heart rate\nif (heartRate === undefined || heartRate === null) {\n  errors.push('Resting heart rate is missing');\n} else if (typeof heartRate !== 'number') {\n  errors.push('Resting heart rate must be a number');\n} else if (heartRate <= 0) {\n  errors.push('Resting heart rate must be positive');\n} else if (heartRate < 40) {\n  warnings.push('Heart rate below 40 BPM - unusually low');\n} else if (heartRate > 120) {\n  warnings.push('Heart rate above 120 BPM - unusually high');\n}\n\n// Throw error if validation fails\nif (errors.length > 0) {\n  throw new Error(`Health data validation failed: ${errors.join(', ')}`);\n}\n\nreturn [{\n  json: {\n    sleepDuration: sleepDuration,\n    restingHeartRate: heartRate,\n    validationStatus: 'passed',\n    warnings: warnings,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "validate-health",
+      "name": "✅ Validate Health Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mock OpenWeatherMap Data\nreturn [{\n  json: {\n    temperature: 22,  // Celsius\n    condition: \"Clear\"\n  }\n}];"
+      },
+      "id": "mock-weather",
+      "name": "Mock Weather Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ✅ VALIDATION: Weather Data Quality Check\nconst temperature = $input.first().json.temperature;\nconst condition = $input.first().json.condition;\n\nconst errors = [];\nconst warnings = [];\n\n// Validate temperature\nif (temperature === undefined || temperature === null) {\n  errors.push('Temperature is missing');\n} else if (typeof temperature !== 'number') {\n  errors.push('Temperature must be a number');\n} else if (temperature < -50 || temperature > 60) {\n  warnings.push(`Temperature ${temperature}°C is outside normal range (-50 to 60)`);\n}\n\n// Validate condition\nif (!condition || typeof condition !== 'string') {\n  errors.push('Weather condition is missing or invalid');\n}\n\n// Throw error if validation fails\nif (errors.length > 0) {\n  throw new Error(`Weather data validation failed: ${errors.join(', ')}`);\n}\n\nreturn [{\n  json: {\n    temperature: temperature,\n    condition: condition,\n    validationStatus: 'passed',\n    warnings: warnings,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "validate-weather",
+      "name": "✅ Validate Weather Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 300],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "mergeByPosition"
+      },
+      "id": "merge-all",
+      "name": "Merge All Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [1450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build OpenAI Prompt with Recommendation Logic\nconst sleepDuration = $input.first().json.sleepDuration;\nconst heartRate = $input.first().json.restingHeartRate;\nconst temperature = $input.first().json.temperature;\nconst condition = $input.first().json.condition;\n\n// Determine if urgent conditions exist\nconst isUrgent = sleepDuration < 420 || heartRate > 85;\nconst tone = isUrgent ? 'URGENT' : 'OPTIMISTIC';\n\n// Determine beverage type\nlet beverageType;\nif (isUrgent) {\n  beverageType = Math.random() > 0.5 ? 'Decaf' : 'Herbal Tea';\n} else {\n  beverageType = Math.random() > 0.5 ? 'Espresso' : 'Americano';\n}\n\n// Determine temperature modifier\nconst modifier = temperature > 25 ? 'Iced' : '';\nconst finalRecommendation = modifier ? `${modifier} ${beverageType}` : beverageType;\n\n// Build prompt\nconst prompt = `You are a personal performance coach. Based on the following data, provide a coffee recommendation:\n\nHealth Data:\n- Sleep Duration: ${sleepDuration} minutes (${(sleepDuration/60).toFixed(1)} hours)\n- Resting Heart Rate: ${heartRate} BPM\n\nWeather Data:\n- Temperature: ${temperature}°C\n- Condition: ${condition}\n\nRules:\n- Use ${tone} tone\n- Recommend: ${finalRecommendation}\n- If sleep < 420 min OR heart rate > 85 BPM: Use URGENT tone and recommend Decaf or Herbal Tea\n- Otherwise: Use OPTIMISTIC tone and recommend Espresso or Americano\n- If temperature > 25°C: Recommend iced version\n\nProvide your response as JSON with these exact fields:\n{\n  \"email_body\": \"A friendly message explaining the recommendation\",\n  \"coffee_recommendation\": \"${finalRecommendation}\"\n}`;\n\nreturn [{\n  json: {\n    prompt: prompt,\n    sleepDuration: sleepDuration,\n    heartRate: heartRate,\n    temperature: temperature,\n    condition: condition,\n    expectedRecommendation: finalRecommendation,\n    tone: tone,\n    isUrgent: isUrgent\n  }\n}];"
+      },
+      "id": "build-prompt",
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1650, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mock OpenAI Response\nconst sleepDuration = $input.first().json.sleepDuration;\nconst heartRate = $input.first().json.heartRate;\nconst temperature = $input.first().json.temperature;\nconst recommendation = $input.first().json.expectedRecommendation;\n\nconst isUrgent = sleepDuration < 420 || heartRate > 85;\n\nlet emailBody;\nif (isUrgent) {\n  emailBody = `Your health metrics suggest you need rest today. With ${(sleepDuration/60).toFixed(1)} hours of sleep and a heart rate of ${heartRate} BPM, let's skip the caffeine and go with something calming. The weather is ${temperature}°C, so I recommend ${recommendation}.`;\n} else {\n  emailBody = `Good morning! You had a great night's sleep with ${(sleepDuration/60).toFixed(1)} hours and your resting heart rate is excellent at ${heartRate} BPM. The weather is ${temperature}°C. This is a perfect day for a quality caffeinated beverage - ${recommendation}!`;\n}\n\nreturn [{\n  json: {\n    email_body: emailBody,\n    coffee_recommendation: recommendation,\n    sleepDuration: sleepDuration,\n    heartRate: heartRate,\n    temperature: temperature\n  }\n}];"
+      },
+      "id": "mock-openai",
+      "name": "Mock OpenAI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1850, 300],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/prepare",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "command",
+              "value": "START_PREP"
+            },
+            {
+              "name": "recipe_name",
+              "value": "={{ $json.coffee_recommendation }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "coffee-machine-api",
+      "name": "Coffee Machine API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2250, 400],
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "jsCode": "// Display Results\nconst emailBody = $input.first().json.email_body;\nconst recommendation = $input.first().json.coffee_recommendation;\n\nconsole.log('='.repeat(50));\nconsole.log('SMART COFFEE SYSTEM RESULTS');\nconsole.log('='.repeat(50));\nconsole.log('\\nRecommendation:', recommendation);\nconsole.log('\\nEmail Body:');\nconsole.log(emailBody);\nconsole.log('\\n' + '='.repeat(50));\n\nreturn [{\n  json: {\n    email_body: emailBody,\n    coffee_recommendation: recommendation,\n    status: 'success'\n  }\n}];"
+      },
+      "id": "display-results",
+      "name": "Display Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2250, 200]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "sleep_duration": "={{ $json.sleepDuration }}",
+            "heart_rate": "={{ $json.heartRate }}",
+            "temperature": "={{ $json.temperature }}",
+            "recommendation": "={{ $json.coffee_recommendation }}",
+            "tone": "={{ $json.isUrgent ? 'URGENT' : 'OPTIMISTIC' }}",
+            "status": "success"
+          }
+        },
+        "options": {}
+      },
+      "id": "log-to-sheets",
+      "name": "📊 Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [2050, 300],
+      "continueOnFail": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIALS_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 🚨 ERROR HANDLER: Improved Error Messages\nconst error = $input.first().error;\nconst nodeName = $input.first().node?.name || 'Unknown Node';\nconst timestamp = new Date().toISOString();\n\nlet errorMessage = '';\nlet errorType = '';\nlet suggestion = '';\n\n// Categorize errors and provide helpful suggestions\nif (nodeName.includes('Validate Health')) {\n  errorType = 'Health Data Validation Error';\n  errorMessage = error?.message || 'Health data validation failed';\n  suggestion = 'Check that sleep duration is non-negative and heart rate is positive. Verify Google Fit API is returning valid data.';\n} else if (nodeName.includes('Validate Weather')) {\n  errorType = 'Weather Data Validation Error';\n  errorMessage = error?.message || 'Weather data validation failed';\n  suggestion = 'Check that temperature is numeric and weather condition is a valid string. Verify OpenWeatherMap API is responding correctly.';\n} else if (nodeName.includes('OpenAI')) {\n  errorType = 'AI Processing Error';\n  errorMessage = error?.message || 'OpenAI API call failed';\n  suggestion = 'Check OpenAI API key is valid and you have sufficient credits. Verify the prompt format is correct.';\n} else if (nodeName.includes('Coffee Machine')) {\n  errorType = 'Coffee Machine API Error';\n  errorMessage = error?.message || 'Coffee machine API call failed';\n  suggestion = 'Check that the coffee machine API is running on http://localhost:3000. Verify the endpoint is accessible.';\n} else if (nodeName.includes('Google Sheets')) {\n  errorType = 'Logging Error';\n  errorMessage = error?.message || 'Failed to log to Google Sheets';\n  suggestion = 'Check Google Sheets credentials are valid and the sheet ID is correct. This is non-critical - workflow can continue.';\n} else {\n  errorType = 'Unknown Error';\n  errorMessage = error?.message || 'An unexpected error occurred';\n  suggestion = 'Review the workflow execution logs for more details.';\n}\n\nconst errorReport = {\n  timestamp: timestamp,\n  errorType: errorType,\n  nodeName: nodeName,\n  errorMessage: errorMessage,\n  suggestion: suggestion,\n  fullError: error\n};\n\nconsole.error('\\n' + '='.repeat(60));\nconsole.error('🚨 WORKFLOW ERROR DETECTED');\nconsole.error('='.repeat(60));\nconsole.error(`Time: ${timestamp}`);\nconsole.error(`Node: ${nodeName}`);\nconsole.error(`Type: ${errorType}`);\nconsole.error(`Message: ${errorMessage}`);\nconsole.error(`Suggestion: ${suggestion}`);\nconsole.error('='.repeat(60) + '\\n');\n\nreturn [{ json: errorReport }];"
+      },
+      "id": "error-handler",
+      "name": "🚨 Error Handler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2050, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 🧪 TEST SCENARIO A: Low Sleep, High Heart Rate → URGENT\nreturn [{\n  json: {\n    sleepDuration: 360,  // 6 hours - below 420 threshold\n    restingHeartRate: 92,  // Above 85 threshold\n    temperature: 20,\n    condition: \"Cloudy\",\n    testScenario: \"A - Low Sleep + High HR\",\n    expectedTone: \"URGENT\",\n    expectedBeverage: \"Decaf or Herbal Tea\"\n  }\n}];"
+      },
+      "id": "test-scenario-a",
+      "name": "🧪 Test A: URGENT",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 600]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 🧪 TEST SCENARIO B: Good Sleep, Normal Heart Rate → OPTIMISTIC\nreturn [{\n  json: {\n    sleepDuration: 480,  // 8 hours - above 420 threshold\n    restingHeartRate: 68,  // Below 85 threshold\n    temperature: 18,\n    condition: \"Clear\",\n    testScenario: \"B - Good Sleep + Normal HR\",\n    expectedTone: \"OPTIMISTIC\",\n    expectedBeverage: \"Espresso or Americano\"\n  }\n}];"
+      },
+      "id": "test-scenario-b",
+      "name": "🧪 Test B: OPTIMISTIC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 750]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 🧪 TEST SCENARIO C: Hot Weather → ICED\nreturn [{\n  json: {\n    sleepDuration: 450,  // 7.5 hours - good sleep\n    restingHeartRate: 72,  // Normal heart rate\n    temperature: 32,  // Above 25°C threshold\n    condition: \"Sunny\",\n    testScenario: \"C - Hot Weather\",\n    expectedTone: \"OPTIMISTIC\",\n    expectedBeverage: \"Iced Espresso or Iced Americano\"\n  }\n}];"
+      },
+      "id": "test-scenario-c",
+      "name": "🧪 Test C: ICED",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 900]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "multiplex"
+      },
+      "id": "merge-test-scenarios",
+      "name": "Merge Test Scenarios",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [650, 750]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 🧪 TEST VALIDATOR: Check if recommendation matches expected behavior\nconst inputData = $input.first().json;\n\n// Extract data with safe fallbacks\nconst testScenario = inputData.testScenario || 'Unknown Test';\nconst expectedTone = inputData.expectedTone || 'OPTIMISTIC';\nconst expectedBeverage = inputData.expectedBeverage || 'Espresso';\nconst actualRecommendation = inputData.coffee_recommendation || '';\nconst actualTone = inputData.tone || 'UNKNOWN';\nconst sleepDuration = inputData.sleepDuration || 0;\nconst heartRate = inputData.heartRate || 0;\nconst temperature = inputData.temperature || 20;\n\n// Validate tone\nconst toneMatch = actualTone === expectedTone;\n\n// Validate beverage type (with null safety)\nlet beverageMatch = false;\nif (actualRecommendation) {\n  if (expectedTone === 'URGENT') {\n    beverageMatch = actualRecommendation.includes('Decaf') || actualRecommendation.includes('Herbal Tea');\n  } else {\n    beverageMatch = actualRecommendation.includes('Espresso') || actualRecommendation.includes('Americano');\n  }\n}\n\n// Validate iced modifier (with null safety)\nlet icedMatch = true;\nif (temperature > 25 && actualRecommendation) {\n  icedMatch = actualRecommendation.includes('Iced');\n}\n\nconst testPassed = toneMatch && beverageMatch && icedMatch;\n\nconst result = {\n  testScenario: testScenario,\n  testPassed: testPassed,\n  inputs: {\n    sleepDuration: sleepDuration,\n    heartRate: heartRate,\n    temperature: temperature\n  },\n  expected: {\n    tone: expectedTone,\n    beverage: expectedBeverage\n  },\n  actual: {\n    tone: actualTone,\n    recommendation: actualRecommendation || 'NO RECOMMENDATION'\n  },\n  checks: {\n    toneMatch: toneMatch,\n    beverageMatch: beverageMatch,\n    icedMatch: icedMatch\n  },\n  timestamp: new Date().toISOString()\n};\n\nconsole.log('\\n' + '='.repeat(60));\nconsole.log(`🧪 TEST RESULT: ${testScenario}`);\nconsole.log('='.repeat(60));\nconsole.log(`Status: ${testPassed ? '✅ PASSED' : '❌ FAILED'}`);\nconsole.log(`Expected: ${expectedTone} tone, ${expectedBeverage}`);\nconsole.log(`Actual: ${actualTone} tone, ${actualRecommendation || 'NO RECOMMENDATION'}`);\nconsole.log(`Checks: Tone=${toneMatch ? '✅' : '❌'}, Beverage=${beverageMatch ? '✅' : '❌'}, Iced=${icedMatch ? '✅' : '❌'}`);\nconsole.log('='.repeat(60) + '\\n');\n\nreturn [{ json: result }];"
+      },
+      "id": "test-validator",
+      "name": "🧪 Test Validator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2450, 750]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Mock Sleep Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mock Heart Rate",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Test A: URGENT",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Test B: OPTIMISTIC",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Test C: ICED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock Sleep Data": {
+      "main": [
+        [
+          {
+            "node": "Merge Health Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock Heart Rate": {
+      "main": [
+        [
+          {
+            "node": "Merge Health Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Health Data": {
+      "main": [
+        [
+          {
+            "node": "✅ Validate Health Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "✅ Validate Health Data": {
+      "main": [
+        [
+          {
+            "node": "Mock Weather Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock Weather Data": {
+      "main": [
+        [
+          {
+            "node": "✅ Validate Weather Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "✅ Validate Weather Data": {
+      "main": [
+        [
+          {
+            "node": "Merge All Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge All Data": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "Mock OpenAI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock OpenAI Response": {
+      "main": [
+        [
+          {
+            "node": "📊 Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📊 Log to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Display Results",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Coffee Machine API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Coffee Machine API": {
+      "main": [
+        [
+          {
+            "node": "🚨 Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test A: URGENT": {
+      "main": [
+        [
+          {
+            "node": "Merge Test Scenarios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test B: OPTIMISTIC": {
+      "main": [
+        [
+          {
+            "node": "Merge Test Scenarios",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Test C: ICED": {
+      "main": [
+        [
+          {
+            "node": "Merge Test Scenarios",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge Test Scenarios": {
+      "main": [
+        [
+          {
+            "node": "✅ Validate Health Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Display Results": {
+      "main": [
+        [
+          {
+            "node": "🧪 Test Validator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2025-12-07T00:00:00.000Z",
+  "versionId": "00000000-0000-0000-0000-000000000001"
+}

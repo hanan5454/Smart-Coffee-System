@@ -1,0 +1,254 @@
+{
+  "name": "Smart Coffee System - YOUR ORIGINAL",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [250, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Your Sleep Data Source\n// Replace this with your actual data source\nreturn [{\n  json: {\n    duration: 450\n  }\n}];"
+      },
+      "id": "sleep-data",
+      "name": "Sleep Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Your Heart Rate Data Source\n// Replace this with your actual data source\nreturn [{\n  json: {\n    restingAverage: 72\n  }\n}];"
+      },
+      "id": "hr-data",
+      "name": "Heart Rate Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Your Weather Data Source\n// Replace this with your actual data source\nreturn [{\n  json: {\n    condition: \"Clear\",\n    temperature: 22\n  }\n}];"
+      },
+      "id": "weather-data",
+      "name": "Weather Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 500]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "mergeByPosition",
+        "options": {}
+      },
+      "id": "merge-data",
+      "name": "Merge Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [650, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prepare data structure for ChatGPT\nconst sleepData = $input.first().json;\nconst hrData = $input.item(1).json;\nconst weatherData = $input.item(2).json;\n\nreturn [{\n  json: {\n    sleep_data: sleepData,\n    hr_data: hrData,\n    weather_data: weatherData\n  }\n}];"
+      },
+      "id": "format-data",
+      "name": "Format Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 400]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "model": "gpt-3.5-turbo",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Act as a Personal Performance Coach. You must analyze the provided personal and environmental data and provide two separate outputs: an email body and a coffee/drink recommendation.\n\nData for Analysis (Aggregated Input):\nSleep Duration (minutes): {{ $json[\"sleep_data\"][\"duration\"] }}\nResting HR (BPM): {{ $json[\"hr_data\"][\"restingAverage\"] }}\nWeather Condition: {{ $json[\"weather_data\"][\"condition\"] }}\nOutside Temperature (°C): {{ $json[\"weather_data\"][\"temperature\"] }}\n\nTask:\nGenerate a personalized 'email_body' (approx. 50 words, including subject line and greeting).\nIf Sleep < 420 minutes (7 hours) OR HR > 85 BPM, the tone must be URGENT (focusing on rest/recovery).\nOtherwise, the tone must be OPTIMISTIC (focusing on high performance).\n\nGenerate a 'coffee_recommendation' based on the analysis:\nIf URGENT: recommend \"Decaf\" or \"Herbal Tea\"\nIf OPTIMISTIC: recommend \"Espresso\" or \"Americano\"\nAdjust for temperature: if temp > 25°C, recommend iced version\n\nYOUR RESPONSE MUST BE a single JSON object with only two keys: 'email_body' and 'coffee_recommendation'."
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.7
+        }
+      },
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1.3,
+      "position": [1050, 400],
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse ChatGPT JSON response\nconst response = $input.first().json.message?.content || $input.first().json.text;\n\nlet parsed;\ntry {\n  parsed = JSON.parse(response);\n} catch (e) {\n  // If response is already an object\n  parsed = response;\n}\n\nreturn [{\n  json: {\n    email_body: parsed.email_body,\n    coffee_recommendation: parsed.coffee_recommendation,\n    sleep_data: $('Format Data').first().json.sleep_data,\n    hr_data: $('Format Data').first().json.hr_data,\n    weather_data: $('Format Data').first().json.weather_data\n  }\n}];"
+      },
+      "id": "parse-response",
+      "name": "Parse Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 400]
+    },
+    {
+      "parameters": {
+        "fromEmail": "your-email@example.com",
+        "toEmail": "hanan2personal@gmai.com",
+        "subject": "=Your {{ $json.coffee_recommendation }} is Ready: Daily Performance Status",
+        "emailType": "html",
+        "message": "=<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }\n    .container { max-width: 600px; margin: 0 auto; padding: 20px; }\n    .header { background: #6B4423; color: white; padding: 20px; text-align: center; }\n    .content { background: #f9f9f9; padding: 20px; margin: 20px 0; }\n    .data-row { margin: 10px 0; padding: 10px; background: white; border-left: 4px solid #6B4423; }\n    .recommendation { background: #D4A574; color: white; padding: 20px; text-align: center; font-size: 24px; font-weight: bold; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>☕ Your Daily Coffee Recommendation</h1>\n    </div>\n    \n    <div class=\"content\">\n      <p>{{ $json.email_body }}</p>\n      \n      <h3>📊 Your Data Today:</h3>\n      <div class=\"data-row\">\n        <strong>Sleep Duration:</strong> {{ $json.sleep_data.duration }} minutes ({{ Math.round($json.sleep_data.duration / 60 * 10) / 10 }} hours)\n      </div>\n      <div class=\"data-row\">\n        <strong>Resting Heart Rate:</strong> {{ $json.hr_data.restingAverage }} BPM\n      </div>\n      <div class=\"data-row\">\n        <strong>Weather:</strong> {{ $json.weather_data.condition }}, {{ $json.weather_data.temperature }}°C\n      </div>\n    </div>\n    \n    <div class=\"recommendation\">\n      ☕ {{ $json.coffee_recommendation }}\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "email",
+      "name": "Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1450, 300],
+      "credentials": {
+        "smtp": {
+          "id": "YOUR_SMTP_CREDENTIAL_ID",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ex.coffee.machine.com/v1/prepare",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"command\": \"START_PREP\",\n  \"recipe_name\": \"{{ $json.coffee_recommendation }}\"\n}",
+        "options": {}
+      },
+      "id": "coffee-api",
+      "name": "Coffee Machine API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1450, 500]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sleep Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Heart Rate Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Weather Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sleep Data": {
+      "main": [
+        [
+          {
+            "node": "Merge Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Heart Rate Data": {
+      "main": [
+        [
+          {
+            "node": "Merge Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Weather Data": {
+      "main": [
+        [
+          {
+            "node": "Merge Data",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge Data": {
+      "main": [
+        [
+          {
+            "node": "Format Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Data": {
+      "main": [
+        [
+          {
+            "node": "ChatGPT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ChatGPT": {
+      "main": [
+        [
+          {
+            "node": "Parse Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Response": {
+      "main": [
+        [
+          {
+            "node": "Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Coffee Machine API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2025-12-07T00:00:00.000Z",
+  "versionId": "00000000-0000-0000-0000-000000000000"
+}
